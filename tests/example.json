@@ -1,0 +1,6 @@
+{
+    "views": [
+        {"stage":"Form", "segments":[[6,16,16], [27,10,10], [4,10,7]]},
+        {"stage":"Finish", "socket_af":7, "segments":[[5,16,16], [28,9,9], [3,9,6]]}
+    ]
+}

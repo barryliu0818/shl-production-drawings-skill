@@ -1,0 +1,17 @@
+*
+!/.gitignore
+!/README.md
+!/SKILL.md
+!/requirements.txt
+!/references/
+!/references/iso-gps.md
+!/references/iatf-quality.md
+!/references/process.md
+!/scripts/
+!/scripts/draw.py
+!/scripts/dwg.py
+!/scripts/limits.py
+!/scripts/trace.py
+!/tests/
+!/tests/test_skill.py
+!/tests/example.json
