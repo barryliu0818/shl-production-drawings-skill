@@ -124,6 +124,30 @@ def features(entities):
         name=e.dxftype()
         d=e.dxf
         bins["layer"][d.layer]=1
+        layer=d.layer.strip().casefold()
+        if name in {"TEXT","MTEXT","DIMENSION"}:
+            note=(d.text or "") if name=="DIMENSION" else e.plain_text()
+            for match in re.finditer(r"(?<![A-Za-z0-9])M(?:<>|\d+(?:\.\d+)?)[ ]*[×xX*][ ]*[Pp]?\d+(?:\.\d+)?",note):
+                bins["thread"][match.group()]+=1
+        if layer in {"引线","引線","形位公差","leader","callout","gdt","螺纹","螺紋","thread"}:
+            channel="thread" if layer in {"螺纹","螺紋","thread"} else "leader"
+            if name=="LEADER":
+                key=tuple(map(pt,e.vertices))
+            elif name=="LINE":
+                key=(pt(d.start),pt(d.end))
+            elif name=="LWPOLYLINE":
+                key=(e.closed,tuple(map(pt,e.get_points("xyb"))))
+            elif name in {"ARC","CIRCLE"}:
+                key=(pt(d.center),d.radius,(d.start_angle,d.end_angle) if name=="ARC" else ())
+            elif name in {"TEXT","MTEXT"}:
+                key=(pt(d.insert),e.plain_text())
+            elif name=="SOLID":
+                key=tuple(map(pt,e.vertices()))
+            else:
+                key=()
+            bins[channel][layer,name,key]+=1
+            if name not in {"TEXT","MTEXT","DIMENSION"}:
+                continue
         if name=="DIMENSION":
             a=e.override()
             factor=a.get("dimlfac",1)
@@ -143,7 +167,7 @@ def features(entities):
         elif name=="LWPOLYLINE":
             bins["geometry"][name,e.closed,tuple(map(pt,e.get_points("xyb")))]+=1
         elif name in {"LEADER","MULTILEADER","TOLERANCE"}:
-            bins["leader"][name]+=1
+            bins["leader"][name,tuple(map(pt,e.vertices)) if name=="LEADER" else ()]+=1
         elif name in {"HATCH","VIEWPORT"}:
             bins["view"][name]+=1
     return bins
@@ -207,5 +231,9 @@ if __name__ == "__main__":
     try:
         main()
     except (ValueError,OSError,KeyError,subprocess.SubprocessError,ImportError) as exc:
-        print("未完成，请检查本地文件、依赖、账号和网络。如已请求发布，先到 Issues 核实。",type(exc).__name__)
+        import sys
+        if sys.argv[1:2]==["compare"]:
+            print("本地比较未完成。请核对毫米制副本和现有转换器路径。未发送反馈。",type(exc).__name__)
+        else:
+            print("未完成，请检查本地文件、依赖、账号和网络。如已请求发布，先到 Issues 核实。",type(exc).__name__)
         raise SystemExit(1)
