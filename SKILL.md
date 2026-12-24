@@ -41,6 +41,11 @@ description: 紧固件客户原图转 AutoCAD 可编辑 DWG，按工序绘制和
 
 调用附加技能时继续遵守只读原件、独立工作区和 AutoCAD 可编辑交付约定。不得将样例值、现场数据或客户识别信息写入通用技能。
 
+## 分站尺寸和多规格回测
+
+先读 [分站绘图与实长回测](references/series-review.md)。起稿时按实际表格重算禁入区，先排下行端视。沉头查含头长，薄头查槽宽与冲深，带肩件查退刀槽与检具，长杆先分清订单总长、头下长和成型长。断开总览另附实长模型。核对孔底、圆角、放大图和牙段的起止方向，未经证实不增加共用表、特殊标记或检具。
+回读后用 scripts/series_check.py 复核原生尺寸极限、重复次数、长度分段、六角对角及表格列序。配合 scripts/layout_check.py 检查端视、标注和引线是否压入表格。将自动核对项目和需人工确认的差异分列，保留初稿及复核凭据。
+
 ## 工具与交付
 
 用 `python scripts/draw.py tests/profiles.json work/demo.dxf` 生成虚构的分站几何练习。segments 按轴向长度、起始直径、结束直径排列。可选 socket_af 或 lobes 描述左端孔型，socket_depth 表示示意深度。thread 包含从最左端测量的 start、光尾长度 tip、牙距 pitch 和径向牙深 depth，只用于单个等径末段。这些几何不自动确定工序或公差。
