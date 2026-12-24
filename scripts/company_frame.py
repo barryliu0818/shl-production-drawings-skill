@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 import ezdxf
 from ezdxf import zoom
+from sheet_tools import explicit_font
 
 
 DATA = Path(__file__).resolve().parents[1] / "references" / "company_frame.json"
@@ -16,8 +17,8 @@ DATA = Path(__file__).resolve().parents[1] / "references" / "company_frame.json"
 
 def new_frame(scale):
     """Create one independent model. Keep the original frame extents for each scale."""
-    if type(scale) is not int or scale not in (1, 2, 3, 4):
-        raise ValueError("请选择 1 至 4 的整数比例")
+    if type(scale) is not int or scale not in (1, 2, 3, 4, 6):
+        raise ValueError("请选择整数比例 1、2、3、4 或 6")
     source = json.loads(DATA.read_bytes())
     w, h = source["sizes"][str(scale)]
     k = w / source["sizes"]["1"][0]
@@ -27,7 +28,7 @@ def new_frame(scale):
     doc.layers.add("中心线", color=1, linetype="CENTER", lineweight=9)
     doc.layers.add("公司标志", lineweight=18)
     for name, width in (("图框文字", 0.6), ("公司名称", 0.7)):
-        doc.styles.add(name, font="simsun.ttc", dxfattribs={"width": width})
+        doc.styles.add(name, font="simsun.ttc", dxfattribs={"width": width}).set_extended_font_data("SimSun")
     model = doc.modelspace()
 
     def point(p):
@@ -47,7 +48,7 @@ def new_frame(scale):
             width, text = rest
             style = "公司名称" if text.replace(" ", "") == "三合利" else "图框文字"
             attrs.update(style=style, insert=point(pos), char_height=arg*k, width=width*k)
-            model.add_mtext(text.replace("{scale}", str(scale)), dxfattribs=attrs)
+            model.add_mtext(explicit_font(text.replace("{scale}", str(scale))), dxfattribs=attrs)
         else:
             raise ValueError("未识别的图框图元")
 
@@ -105,7 +106,7 @@ def export_frame(scale, output, oda):
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("scale", type=int, choices=(1, 2, 3, 4))
+    parser.add_argument("scale", type=int, choices=(1, 2, 3, 4, 6))
     parser.add_argument("output", type=Path)
     parser.add_argument("--oda", default=os.environ.get("ODA_FILE_CONVERTER"))
     args = parser.parse_args()

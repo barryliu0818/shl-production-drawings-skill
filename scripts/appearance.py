@@ -12,6 +12,7 @@ from tempfile import TemporaryDirectory
 import ezdxf
 from ezdxf import bbox
 from company_frame import DATA, new_frame
+from sheet_tools import inspect_labels, reserved, shared_table, SHARED
 
 
 def point(p):
@@ -38,7 +39,7 @@ def feature(e):
     return None
 
 
-def check(doc, scale, measured, blank=False):
+def check(doc, scale, measured, blank=False, shared=None):
     """Compare at the template origin. All drawing data stays local."""
     expected = new_frame(scale)
     ref = expected.modelspace()
@@ -46,6 +47,15 @@ def check(doc, scale, measured, blank=False):
     issues = []
     if doc.units != 4:
         issues.append("单位不是毫米")
+    metrics = json.loads(DATA.with_name("frame_metrics.json").read_bytes())[str(scale)]
+    pairs = list(zip(ref.query("MTEXT"), metrics, strict=True))
+    cells = []
+    if shared is not None:
+        if blank:
+            raise ValueError("空白框不可带共表")
+        cells = shared_table(expected, **shared)
+    elif any(e.dxf.layer == SHARED for e in model):
+        issues.append("未提供本件共表依据")
     missing = Counter(map(feature, ref)) - Counter(map(feature, model))
     for kind, count in Counter(item[0] for item in missing.elements()).items():
         issues.append(f"图框或投影标志不符 {kind} × {count}")
@@ -64,16 +74,28 @@ def check(doc, scale, measured, blank=False):
             issues.append("缺少文字样式 " + name)
             continue
         style = doc.styles.get(name).dxf
-        if (style.font.casefold() != "simsun.ttc" or
+        # AutoCAD 保存后可能将宋体集合名改写为字体名。仍需逐项核对实测宽高。
+        family = doc.styles.get(name).get_extended_font_data()
+        valid = (style.font.casefold() in ("simsun.ttc", "simsun.ttf")
+                 and family == ("SimSun", False, False))
+        if (not valid or
                 abs(style.width - expected.styles.get(name).dxf.width) > 1e-6):
             issues.append("字体或宽度因子改变 " + name)
-    metrics = json.loads(DATA.with_name("frame_metrics.json").read_bytes())[str(scale)]
-    for label, (width, height) in zip(ref.query("MTEXT"), metrics, strict=True):
+    for label, (width, height) in pairs:
+        if not label.is_alive:
+            continue
         pos = label.dxf.insert
         rows = [(w, h) for x, y, w, h in measured if hypot(x-pos.x, y-pos.y)*scale <= .005]
         if len(rows) != 1 or not all(isfinite(a) and abs(a-b)*scale <= .05
                                      for a, b in zip(rows[0], (width, height))):
             issues.append("文字位置、字宽或字高不符 " + label.plain_text())
+    if any(e.dxftype() == "LWPOLYLINE" and e.dxf.layer == "图框" and e.closed and len(e) == 4
+           for e in model):
+        issues.extend(inspect_labels(doc, measured, cells))
+        table_x, table_y = reserved(doc)
+    else:
+        issues.append("图框不完整")
+        return issues
     if blank:
         if len(model) != len(ref):
             issues.append("空白框有多余或缺失的对象")
@@ -107,7 +129,7 @@ def check(doc, scale, measured, blank=False):
             continue
         left, low = bb.extmin.x, bb.extmin.y
         if (left < 0 or bb.extmax.x > w or low < 26.97171*k or bb.extmax.y > 185.80050*k
-                or (left < 45.2209*k and low < 62.8587*k)):
+                or (left < table_x and low < table_y)):
             issues.append("标注可能越界或压入资料栏 " + e.dxf.handle)
     return issues
 
@@ -123,7 +145,7 @@ _N
 """
 
 
-def inspect(source, scale, oda, console, blank=False):
+def inspect(source, scale, oda, console, blank=False, shared=None):
     source = Path(source)
     if source.suffix.lower() != ".dwg" or not source.is_file():
         raise ValueError("需要已生成的 DWG 工作副本")
@@ -153,17 +175,19 @@ def inspect(source, scale, oda, console, blank=False):
                 rows.append(tuple(map(float, values)))
         if len(rows) < 58:
             raise ValueError("AutoCAD 未返回完整的图框文字测量结果")
-        return check(doc, scale, rows, blank)
+        return check(doc, scale, rows, blank, shared)
 
 
 if __name__ == "__main__":
     cli = argparse.ArgumentParser(description=__doc__)
     cli.add_argument("dwg", type=Path)
-    cli.add_argument("scale", type=int, choices=(1, 2, 3, 4))
+    cli.add_argument("scale", type=int, choices=(1, 2, 3, 4, 6))
     cli.add_argument("--oda", default=os.environ.get("ODA_FILE_CONVERTER"))
     cli.add_argument("--console", required=True)
     cli.add_argument("--frame-only", action="store_true", help="仅用于独立空白框")
+    cli.add_argument("--shared", type=Path, help="经确认的共表参数，仅在本地使用")
     args = cli.parse_args()
-    issues = inspect(args.dwg, args.scale, args.oda, args.console, args.frame_only)
+    shared = json.loads(args.shared.read_bytes()) if args.shared else None
+    issues = inspect(args.dwg, args.scale, args.oda, args.console, args.frame_only, shared)
     print(json.dumps({"检查差异": issues}, ensure_ascii=False))
     raise SystemExit(int(bool(issues)))
