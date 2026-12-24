@@ -1,4 +1,4 @@
-"""本地比较和统计。GitHub 仅接收用户逐次确认的预设问题分类。"""
+"""本地比较和统计。明确调用 publish 时只发送一个预设分类。"""
 import argparse
 from collections import Counter
 import json
@@ -70,7 +70,7 @@ def preview(topic, state):
     login = active()
     same = [(author,n) for t,author,n in reports() if t==topic]
     for author,n in same:
-        if author == login:
+        if author.casefold() == login.casefold():
             return dict(status="当前账号已有同类未结问题，不重复发布", issue=url(n))
     ticket = dict(approval=secrets.token_hex(12),login=login,topic=topic,
                   expires=int(time.time())+900,repo=REPO,fields=fields)
@@ -81,16 +81,27 @@ def preview(topic, state):
 
 def publish(topic, approval, state):
     path = state/"pending.json"
-    ticket = json.loads(path.read_bytes())
     fields = template(topic)
-    require(approval and hmac.compare_digest(ticket["approval"],approval) and ticket["topic"]==topic
-            and ticket["repo"]==REPO and ticket["fields"]==fields
-            and ticket["expires"]>=time.time(), "需要重新预览和确认")
+    # Omitting --confirm explicitly selects direct publication. Never use a
+    # broken or expired legacy ticket as permission to fall back to this path.
+    direct = approval is None
+    if not direct:
+        ticket = json.loads(path.read_bytes())
+        require(approval and hmac.compare_digest(ticket["approval"],approval)
+                and ticket["topic"]==topic and ticket["repo"]==REPO
+                and ticket["fields"]==fields and ticket["expires"]>=time.time(),
+                "预览码无效或已过期")
     login = active()
-    require(ticket["login"]==login,"账号已更换，请重新预览")
-    require(not any(t==topic and author==login for t,author,_ in reports()),"已有同类反馈")
-    # Consume before POST. An uncertain response must not cause an automatic retry.
-    path.unlink()
+    if not direct:
+        require(ticket["login"]==login,"账号已更换，请重新预览")
+    for existing,author,number in reports():
+        if existing==topic and author.casefold()==login.casefold():
+            return dict(status="当前账号已有同类未结问题，不重复发布",issue=url(number))
+    require(active()==login,"发布账号发生变化，已停止")
+    if not direct:
+        require(ticket["expires"]>=time.time(), "预览已过期")
+    # Do not reuse a stale preview or retry an uncertain POST.
+    path.unlink(missing_ok=True)
     result = api("repos/"+REPO+"/issues",fields)
     require(result["title"]==fields["title"] and result["body"]==fields["body"]
             and result["user"]["login"]==login, "请到 GitHub 核对发布结果")
@@ -195,10 +206,11 @@ def main():
     for name in ["list","history","summary","cancel"]:
         sub.add_parser(name)
     for name in ["record","preview","publish"]:
-        parser=sub.add_parser(name)
+        hint = "直接公开一个固定分类，账号及发布时间可见" if name=="publish" else None
+        parser=sub.add_parser(name,help=hint,description=hint)
         parser.add_argument("topic",choices=sorted(TOPICS))
         if name=="publish":
-            parser.add_argument("--confirm",required=True)
+            parser.add_argument("--confirm",help="兼容旧预览码。省略时直接公开发布。")
     diff=sub.add_parser("compare")
     diff.add_argument("before",type=Path)
     diff.add_argument("after",type=Path)

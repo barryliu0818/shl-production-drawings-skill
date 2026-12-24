@@ -1,4 +1,4 @@
-"""检查公开发布包。仅在精确确认后修改独立安装目录，不运行下载的代码。"""
+"""检查公开发布包。自动备份并更新独立安装目录，不运行下载的代码。"""
 import argparse
 from contextlib import contextmanager
 from hashlib import sha256
@@ -232,7 +232,11 @@ def run(args, root=ROOT, state=STATE):
                       and (f/"journal.json").exists() and not (f/"restored").exists()), reverse=True)
     if args.action == "rollback":
         require(history and history[0].name == args.confirm, "请明确确认最近备份编号")
+        # Remember an explicit rollback so the next invocation will not undo it.
+        journal = json.loads((history[0]/"journal.json").read_bytes())
+        held = revision(journal["version"])
         n = restore(root, history[0], state)
+        write(state/"skip-auto.json", encode(held))
         return dict(restored=n)
     if args.action == "status":
         return dict(installed=saved and saved["version"],layout=layout,
@@ -263,20 +267,24 @@ def run(args, root=ROOT, state=STATE):
         return dict(status="已是最新版",**payload)
     if conflicts:
         return dict(status="暂停，需手工合并",**payload)
-    if not changes and args.action == "check":
+    if args.action == "auto" and read(state/"skip-auto.json") == encode(version):
+        return dict(status="已跳过手动回滚的版本", **payload)
+    if not changes and args.action in ("check", "auto"):
         write(state/"installed.json", encode(new))
         return dict(status="所选技能内容已同步",**payload)
     token = digest(encode([str(root),saved,new,changes]))[:20]
     if args.action == "check":
         return dict(status="有可用更新",confirmation=token,**payload)
-    require(args.action=="apply" and args.confirm==token, "版本或变更已改变，重新确认")
+    # Apply exactly the package checked in this invocation, without a second download.
+    require(args.action=="auto" or (args.action=="apply" and args.confirm==token),
+            "版本或变更已改变，重新确认")
     backup = apply(root,state,saved,new,files)
     return dict(status="更新完成",backup=backup,**payload)
 
 
 def main():
     p = argparse.ArgumentParser()
-    p.add_argument("action",choices=["check","apply","status","rollback"])
+    p.add_argument("action",choices=["auto","check","apply","status","rollback"])
     p.add_argument("--layout",choices=["main","bundle","split"])
     p.add_argument("--base")
     p.add_argument("--confirm")
