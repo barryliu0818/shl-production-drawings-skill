@@ -15,3 +15,7 @@
 !/tests/
 !/tests/test_skill.py
 !/tests/example.json
+!/scripts/profiles.py
+!/scripts/simplify.py
+!/tests/profiles.json
+!/tests/test_profiles.py

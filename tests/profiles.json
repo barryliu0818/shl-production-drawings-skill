@@ -1,0 +1,23 @@
+{
+  "views": [
+    {
+      "stage": "成型",
+      "segments": [[9, 22, 22], [42, 11, 11]],
+      "socket_af": 11,
+      "socket_depth": 5
+    },
+    {
+      "stage": "成品",
+      "segments": [[8, 22, 22], [42, 12, 12]],
+      "socket_af": 11,
+      "socket_depth": 5,
+      "thread": {"start": 18, "tip": 4, "pitch": 2, "depth": 1}
+    },
+    {
+      "stage": "六瓣孔示意",
+      "segments": [[7, 20, 12], [38, 12, 12]],
+      "lobes": [4.2, 3.1, 0.8],
+      "socket_depth": 3.2
+    }
+  ]
+}
