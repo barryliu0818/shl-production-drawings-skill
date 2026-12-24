@@ -1,30 +1,43 @@
-# 緊固件工程生產圖技能
+# 紧固件工程生产图工具包
 
-將客戶圖拆成分工序的可編輯 DWG 審核稿。技能包含製圖步驟、先畫後比對方法、ISO 圖面覆核、汽車品質文件追溯，以及可在本機執行的公差、建模與 DWG 回讀工具。
+默认一图一规格，工作单位为毫米，生产图交付为可编辑的简体中文 DWG。原图只读，在独立目录绘制和校验。只有受控工程图明确共表或用户指定时才把多规格放入同一张表。
 
-## 安裝
+## 目录和选择
 
-將本專案根目錄安裝到 Codex 的 skills/shl-production-drawings，確保 SKILL.md 在該層。已有本機擴充時先備份並合併，保留現場的圖框設定與案例庫。重新開啟工作階段。可在對話中這樣使用。
+仓库根目录为主技能 shl-production-drawings。companions 下是五个独立技能。主技能可单独使用，也可以在需要时读取对应的 SKILL.md。使用分目录便携包时，各技能并列存放。
 
-> 使用 $shl-production-drawings，依所附客戶原圖及空白框先畫成型和成品，封存可編輯 DWG 後才打開對應工程圖。把公差衝突列出，修訂稿另存。
+|任务|技能|检查重点|
+|---|---|---|
+|客户图转生产图|shl-production-drawings|成型和成品、尺寸、公差、技术要求、AutoCAD 回读|
+|维护技能|skill-creator|创建、更新、检查技能格式|
+|已有图纸|cad-drawings|查图层、文字、视口、量测和版次差异|
+|二维草图|cad-coder|轴、螺母、法兰、孔阵列、引线|
+|尺寸复核|cad-dimension-audit|按项号检查实测值、原生偏差和固定文字覆盖|
+|三维辅助|cadquery-modeling|参数模型、STEP 回读、装配干涉和网格检查|
 
-通用版不含企業圖框、原圖、內控規格、授權標準全文或登入資料。請在授權環境提供適用圖框、字型與受控文件。繪製前須由人或助理讀圖和建表。內建程式只示範迴轉外形、左端六角與總長及兩端直徑，未自動處理任意掃描件、工藝餘量、局部尺寸和簽核。
+## 使用环境
 
-## 最小可跑範例
+将主技能文件放在独立的 shl-production-drawings 目录，确保根层有 SKILL.md。要单独调用附加技能时，可将各目录放在同级技能目录。已有同名技能时先比对，不覆盖系统自带的 skill-creator 或现场扩展。请勿把整个仓库嵌套两次。工作区保留的样例均为虚构数据。
 
-使用 Python 3.12、ezdxf 1.4.5 與另行安裝的 ODA File Converter。Windows PowerShell 先把環境變數 ODA_FILE_CONVERTER 設為本機可信任的轉檔程式完整路徑。在專案根目錄執行下列指令，每次選用新的輸出路徑。
+主技能以 Python 3.12 测试，依赖见 requirements.txt。技能校验使用 PyYAML。二维工具的附加依赖见 requirements-cad.txt，三维工具独立使用自己的 requirements.txt。确认已有环境后再运行，涉及安装、更改系统设置或启动外部程序时先取得相应授权。未捆绑 AutoCAD、转换器、字体、操作系统组件或商业授权。
+
+## 最小验证
+
+在主技能根目录运行，选用全新的工作目录。需要本机已具备 ODA File Converter，变量 ODA_FILE_CONVERTER 指向可信程序。AutoCAD 试改需要 Windows PowerShell 5.1 和已授权的 AutoCAD。下面的脚本只对新生成的虚构试件执行。未配置 CAD 时可先运行 Python 测试。
 
 ```powershell
-python -m pip install -r requirements.txt
-python -m unittest discover -s tests -v
-python scripts/draw.py tests/example.json work/demo.dxf
-python scripts/dwg.py "$env:ODA_FILE_CONVERTER" work/demo.dxf out/demo.dwg work/record.json
-python scripts/limits.py 12 -0.10 +0.10 12 0 +0.15
+python -X utf8 -B -m unittest discover -s tests
+python -X utf8 -B scripts/draw.py tests/autocad.json work/probe.dxf
+python -X utf8 -B scripts/simplify.py work/probe.dxf work/cn.dxf
+python -X utf8 -B scripts/dwg.py "$env:ODA_FILE_CONVERTER" work/cn.dxf work/model/probe.dwg work/check.json
+.\scripts\autocad_check.ps1 -Source work/model/probe.dwg -Candidate work/reopened.dwg -DimensionPattern '^<>$' -ExpectedLength 32 -CellText '示例 / 初稿'
 ```
 
-- tests/example.json 是虛構件。每站 segments 由左往右，依序填軸向長度、左直徑、右直徑，單位 mm。socket_af 是左端六角對邊。示意稿須補公差、工序、完整視圖和正式圖框再評審。
-- dwg.py 用暫存目錄轉成 AC1032，再回讀比較單位、圖層與實體計數、文字、線段、圓弧、外形、線性尺寸端點與量值、活動配置視口。拒絕既有檔案、鎖定圖層、模型插塊、外部底圖和未支援的尺寸。原圖含其他尺寸類型時擴充校驗器或改用 CAD 原生查核，切勿為通過檢查炸開標註。雜湊存於工作區。此比對未涵蓋每個樣式、填充邊界、字型替代或尺寸關聯。
-- limits.py 依序接收兩組基本值、下偏差、上偏差。範例的內控上限超過客限 0.05。輸出 equal、inside、exceeds、disjoint 分別表示相同、包含於客限、部分超限、沒有交集。
-- trace.py 讀取 [品質追溯](references/iatf-quality.md) 所列的本機 JSON。缺欄位或未確認的列會列出，空清單只代表形式檢查未發現缺口。公差原則見 [ISO 圖面查核](references/iso-gps.md)，類別清單見 [工序](references/process.md)。
+- 用 scripts/find_drawings.py 指定获准的原图子目录、文件名关键词及可选的 --since 年份。筛选用文件修改时间，另核对图内版本。不要把输出的候选目录或日志一起上传。
+- tests/profiles.json 演示多工序轮廓、内六角、六瓣孔和螺纹。各段按轴向长度及两端直径排列。tests/autocad.json 是专供试改的简化模型。图框、工艺参数及验收值应根据实际原图、已核准内部资料和适用规范独立确认。
+- scripts/limits.py 比较两组基本值、下偏差、上偏差。scripts/trace.py 检查追溯字段是否缺失。详见 [工序](references/process.md)、[尺寸排版](references/layout.md)、[公差](references/iso-gps.md)、[质量追溯](references/iatf-quality.md) 和 [AutoCAD 验收](references/autocad.md)。
+- scripts/dwg.py 只校验支持的模型空间图元和线性尺寸。转换不证明文字没有碰撞或标注已关联。必须复核保存后重开结果。通用脚本不自动还原任意扫描图、判定材料或替代工程签核。
 
-請用正式核准流程決定放行。此技能不作認證、檢驗合格或客戶批准的判定。
+## 来源及改动
+
+skill-creator 随附 Apache 2.0 原始许可和图标。cad-coder、cad-drawings 和 cadquery-modeling 保留各自的 MIT 许可。cad-drawings 同时保留上游第三方声明。三个 CAD 附件的技能入口移除了本机运行目录并适配交付方式。三维审核脚本分离网格时关闭自动补洞，保留破损状态供检测。三维示例仅保留生成脚本，省略预生成输出。依赖各有许可，使用时按对应条款处理。

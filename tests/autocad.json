@@ -1,0 +1,10 @@
+{
+  "views": [
+    {
+      "stage": "示例",
+      "segments": [[6, 16, 16], [26, 8, 8]],
+      "socket_af": 7,
+      "socket_depth": 3
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+interface:
+  display_name: "紧固件工程生产图"
+  short_description: "按工序绘制可编辑 DWG，核对尺寸与排版，在 AutoCAD 试改并重新打开"
+  default_prompt: "使用 $shl-production-drawings 核对原图和版本，默认一图一规格，绘制可编辑 DWG 并检查 AutoCAD 重开结果。"
