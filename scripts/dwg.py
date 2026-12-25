@@ -32,8 +32,12 @@ def inspect(path):
     require(all(not doc.layers.get(e.dxf.layer).is_locked() for e in model), "Locked layer")
     require(len(model.query("DIMENSION")) and len(model.query("TEXT MTEXT")), "Missing annotations")
     dims = []
+    angular = []
     for e in model.query("DIMENSION"):
-        require(e.dimtype in (0, 1), "Extend the comparison for this dimension type before use")
+        require(e.dimtype in (0, 1, 5), "Extend the comparison for this dimension type before use")
+        if e.dimtype == 5:
+            angular.append((e.dxf.text, point(e.dxf.defpoint), point(e.dxf.defpoint4),
+                            point(e.dxf.defpoint2), point(e.dxf.defpoint3)))
         block = e.get_geometry_block()
         require(block is not None, "Missing dimension geometry")
         dims.append((e.dxf.layer, e.dxf.text,
@@ -43,7 +47,7 @@ def inspect(path):
     return dict(entities=Counter((e.dxftype(), e.dxf.layer) for e in model),
                 texts=sorted((t.plain_text(), t.dxf.layer, point(t.dxf.insert))
                              for t in model.query("TEXT MTEXT")),
-                dimensions=sorted(dims),
+                dimensions=sorted(dims), angular=sorted(angular),
                 lines=sorted((e.dxf.layer, point(e.dxf.start), point(e.dxf.end))
                              for e in model.query("LINE")),
                 outlines=sorted((e.dxf.layer, e.closed, tuple(map(point, e.get_points("xyb"))))
