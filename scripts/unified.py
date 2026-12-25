@@ -12,6 +12,8 @@ if __name__ == "__main__":
 from company_frame import new_frame
 from part_card import COATINGS, load, require, validate
 from profiles import thread, lobes
+import turned
+import production
 from sheet_tools import factor, fill, linear, note
 from stage_layout import hex_socket, stations
 
@@ -34,6 +36,10 @@ def limits(c, key):
 
 
 def layout(c):
+    if c.family in production.TYPES:
+        return production.scale(c)
+    if c.family in turned.FIELDS:
+        return turned.scale(c)
     if c.family == "stud":
         require(100 <= c.length <= 210 and max(c.d, c.shank) <= 12
                 and max(c.left, c.right) < c.length*.38, "超出双头杆布置范围")
@@ -68,6 +74,20 @@ class Sheet:
                               (TOOTH, 20), (CUT, 13), (LEAD, 18), (LIMIT, 20), (DETAIL, 25)):
             self.doc.layers.add(layer, lineweight=weight,
                                 linetype={AXIS: "AX", HIDDEN: "HID"}.get(layer, "Continuous"))
+        if c.family in production.TYPES:
+            production.title(self)
+            return
+        if c.family in turned.FIELDS:
+            if c.family in ("sleeve", "collar"):
+                spec = "φ"+"×".join(fmt(t) for t in (getattr(c, "flange", c.outer), c.inner, c.length))
+            elif c.family == "rivet":
+                spec = "φ"+fmt(c.shank)+"×"+fmt(c.length)
+            else:
+                spec = ("φ" if c.family == "tap" else "M")+fmt(c.d)+"×"+fmt(c.total if c.family == "flush" else c.length)
+            fill(self.doc, {"客户图号": c.drawing, "客户料号": c.part if c.part != "-" else "待核",
+                            "材料": c.material, "规格": spec, "表面处理": turned.FINISH[c.finish],
+                            "品名": turned.NAMES[c.family], "图号": "待核"})
+            return
         if c.family == "ring":
             spec = "φ" + fmt(c.inner) + "×" + fmt(c.wire)
         else:
@@ -455,6 +475,15 @@ class Sheet:
 
 
 def build(raw):
+    if isinstance(raw, dict) and str(raw.get("family")) in production.TYPES:
+        sheet = Sheet(production.parse(raw))
+        production.draw(sheet)
+        return sheet.doc, sheet.scale
+    if isinstance(raw, dict) and str(raw.get("family")) in turned.FIELDS:
+        c = turned.parse(raw)
+        sheet = Sheet(c)
+        turned.draw(sheet)
+        return sheet.doc, sheet.scale
     c = validate(raw)
     sheet = Sheet(c)
     {"stud": sheet.stud, "button": sheet.screw, "washer": sheet.screw, "ring": sheet.ring, "nut": sheet.nut}[c.family]()
@@ -486,7 +515,8 @@ def export(raw, target, oda, console):
                        timeout=180, check=True, capture_output=True,
                        creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         issues, changed = native_refresh.compare(before, back/before.name)
-        issues.extend(appearance.inspect(result, scale, oda, console))
+        shared = production.table(production.parse(raw)) if raw.get("family") in production.TYPES else None
+        issues.extend(appearance.inspect(result, scale, oda, console, shared=shared))
         require(not issues, "回读或图面异常 " + str(issues))
         with target.open("xb") as out:
             out.write(result.read_bytes())

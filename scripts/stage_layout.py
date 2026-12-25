@@ -76,7 +76,7 @@ def thread_interval(shoulder, end, land, chamfer):
     return a, b
 
 
-def table_grid(rows, widths, height, *, confirmed=False, model_column=None):
+def table_grid(rows, widths, height, *, confirmed=False, model_column=None, wide=False):
     """共表需要明确依据。列号从 1 开始，排除左侧名称列。返回表宽、上缘、各格中心。"""
     if confirmed is not True or type(model_column) is not int or not 1 <= model_column < len(widths):
         raise ValueError("须确认共表及对应模型列")
@@ -86,7 +86,7 @@ def table_grid(rows, widths, height, *, confirmed=False, model_column=None):
             or len({row[0] for row in rows}) != len(rows)):
         raise ValueError("每列独立填写，缺项写待核，项目名不能重复")
     width, top = sum(widths), 26.93+height*len(rows)
-    if width > 119 or top > 100 or height < 5 or min(widths) < 8:
+    if width > (206 if wide is True else 119) or top > (74 if wide is True else 100) or height < 5 or min(widths) < 8:
         raise ValueError("共表需重新排版")
     cells = [(sum(widths[:j])+widths[j]/2, 195.58-top+(i+.5)*height, widths[j], value)
              for i, row in enumerate(rows) for j, value in enumerate(row)]

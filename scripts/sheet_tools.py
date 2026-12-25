@@ -86,9 +86,9 @@ def fill(doc, fields, stations=()):
     return reserved(doc)
 
 
-def shared_table(doc, rows, widths, height, *, confirmed=False, model_column=None):
+def shared_table(doc, rows, widths, height, *, confirmed=False, model_column=None, wide=False):
     """只在新建图框上替换五行资料栏。禁止与原资料或工序表重叠。"""
-    width, _, _ = table_grid(rows, widths, height, confirmed=confirmed, model_column=model_column)
+    width, _, _ = table_grid(rows, widths, height, confirmed=confirmed, model_column=model_column, wide=wide)
     m, k = doc.modelspace(), factor(doc)
     if any(e.dxf.layer in (TABLE, EXTRA, SHARED) for e in m):
         raise ValueError("请先排共表，再填右下标题")
